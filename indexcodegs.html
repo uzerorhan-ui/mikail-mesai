@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Salon giriş çıkış</title>
+<style>
+body{font:17px/1.45 system-ui,sans-serif;margin:0;padding:20px;background:#f2f4f3;color:#17211e}
+main{max-width:420px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+select,input,button{font:inherit;padding:13px;border:1px solid #c9d2ce;border-radius:12px;background:#fff;color:inherit;width:100%;box-sizing:border-box}
+button{font-weight:700;background:#14665a;color:#fff;border-color:#14665a}
+button.iki{background:#fff;color:#14665a}
+button:disabled{opacity:.5}
+#msg{font-weight:700;min-height:3em}
+#salon{margin:-10px 0 0;color:#5d6b66}
+#bugun{font-weight:700;padding:12px;border-radius:12px;background:#dee8f8}
+[hidden]{display:none!important}
+#deneme{font-weight:700;padding:12px;border-radius:12px;background:#f7e9c8}
+#form{display:flex;flex-direction:column;gap:14px}
+#izinler li{margin-top:8px;padding:8px 10px;border-radius:10px}
+.bekliyor{background:#f7e9c8}.onaylandi{background:#def1e5}.reddedildi{background:#f8dedb}
+</style>
+</head>
+<body>
+<main>
+  <h1>Giriş / Çıkış</h1>
+  <p id="salon"></p>
+  <div id="deneme" hidden>DENEME MODU: kayıt tutulmaz, konum sorulmaz. PIN: 123456</div>
+  <div id="form">
+  <label>Adınız <select id="kim"></select></label>
+  <label>PIN <input id="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="6 rakam"></label>
+  <div id="bugun" hidden></div>
+  <label>Not (isteğe bağlı) <input id="not" maxlength="200"></label>
+  <label>Mola, dakika (çıkışta) <input id="mola" type="number" inputmode="numeric" min="0" max="240" value="0"></label>
+  <button id="giris" disabled>Giriş yap</button>
+  <button id="cikis" class="iki" disabled>Çıkış yap</button>
+  </div>
+  <p id="msg" role="status">Yükleniyor…</p>
+  <details id="izinbolumu">
+    <summary>İzin talebi</summary>
+    <label>İzin türü <select id="tur"><option value="">Seçin</option><option>Yıllık izin</option><option>Mazeret</option><option>Rapor</option></select></label>
+    <label>İlk gün <input id="ilk" type="date"></label>
+    <label>Son gün <input id="son" type="date"></label>
+    <button id="talep" disabled>Talep gönder</button>
+    <button id="durum" class="iki" disabled>Taleplerimi göster</button>
+    <ul id="izinler"></ul>
+  </details>
+</main>
+<script>
+var API_URL = 'https://script.google.com/macros/s/AKfycbwG3c-pTf7L0abM4SBfDxQGQ4HSHdDCDU2pihza5xsLmiNeKnUoyxV3HNXX3SkgcdHfQA/exec';
+var $ = function (id) { return document.getElementById(id); };
+/* Anahtar adres çubuğundan silinir; sekme yenilenirse sessionStorage'dan okunur */
+var k = new URLSearchParams(location.hash.slice(1)).get('k');
+try {
+  if (k) { sessionStorage.setItem('mesai-k', k); history.replaceState(null, '', location.pathname + location.search); }
+  else k = sessionStorage.getItem('mesai-k');
+} catch (e) {}
+window.addEventListener('hashchange', function () { location.reload(); });
+function sakla(ad, deger) { try { localStorage.setItem(ad, deger); } catch (e) {} }
+
+/* Sunucu adresi yazılmamış VE karekod anahtarı yoksa (dosya önizleme) örnek verilerle çalışır */
+var deneme = !k && !/^https:\/\//.test(API_URL);
+var ornek = {};
+function denemeSunucusu(q) {
+  if (q.islem === 'liste') return { ok: true, salon: 'Örnek Salon', personel: [
+    { id: '1', ad: 'Ayşe (örnek)', sube: 'Merkez' }, { id: '2', ad: 'Elif (örnek)', sube: 'Merkez' }] };
+  if (q.pin !== '123456') return { ok: false, mesaj: 'PIN yanlış. Deneme PIN’i: 123456' };
+  var o = ornek[q.id] || (ornek[q.id] = { durum: 'yok', giris: '', cikis: '', vardiya: '', izinler: [] });
+  var saat = new Date().toLocaleTimeString('tr-TR', { timeZone: 'Europe/Istanbul', hour: '2-digit', minute: '2-digit' });
+  var mesaj = '';
+  if (q.islem === 'giris') { o.durum = 'iceride'; o.giris = saat; mesaj = 'Deneme girişi: ' + saat + ' (kaydedilmedi)'; }
+  if (q.islem === 'cikis') { o.durum = 'cikti'; o.cikis = saat; mesaj = 'Deneme çıkışı: ' + saat + ' (kaydedilmedi)'; }
+  if (q.islem === 'izin') { o.izinler.push({ tur: q.tur, ilk: q.ilk, son: q.son, durum: 'bekliyor' }); mesaj = 'Deneme talebi (gönderilmedi).'; }
+  return { ok: true, mesaj: mesaj, bugun: o, izinler: q.islem === 'izinlerim' ? o.izinler : undefined };
+}
+
+function yaz(m) { $('msg').textContent = m; }
+var hal = '', kisiler = [], salonAdi = '';
+function dugmeler(acik) {
+  ['giris', 'cikis', 'talep', 'durum'].forEach(function (i) { $(i).disabled = !acik || Date.now() < kilitSonu; });
+  if (hal === 'iceride' || hal === 'cikti') $('giris').disabled = true;
+  if (hal === 'yok' || hal === 'cikti') $('cikis').disabled = true;
+}
+function baslik() {
+  var p = kisiler.filter(function (x) { return x.id === $('kim').value; })[0];
+  $('salon').textContent = [salonAdi, p && p.sube ? 'Şube: ' + p.sube : ''].filter(Boolean).join(' · ');
+}
+function goster(b) {
+  hal = b ? b.durum : '';
+  $('bugun').hidden = !b;
+  if (!b) return;
+  var m = { yok: 'Bugün henüz giriş yapmadınız.', iceride: 'İçeridesiniz. Giriş: ' + b.giris,
+    cikti: 'Bugün tamamlandı: ' + b.giris + ' - ' + b.cikis }[b.durum];
+  $('bugun').textContent = m + (b.vardiya ? ' · Vardiya: ' + b.vardiya : '');
+}
+var sorgu = 0;
+function durumSor() {
+  var id = $('kim').value, pin = $('pin').value, no = ++sorgu, c;
+  goster(null);
+  dugmeler(true);
+  if (!/^\d{6}$/.test(pin)) return;
+  try { c = cihaz(); } catch (e) { return yaz('Gizli sekmeyi kapatıp karekodu yeniden okutun.'); }
+  dugmeler(false);
+  yaz('Durumunuz kontrol ediliyor…');
+  iste({ islem: 'bugun', id: id, pin: pin, cihaz: c })
+    .then(function (s) {
+      if (no !== sorgu) return;
+      goster(s.bugun);
+      if (!s.bekle_sn) yaz(s.mesaj);
+    })
+    .catch(function (e) { if (no === sorgu) yaz(e.message); })
+    .finally(function () { if (no === sorgu) dugmeler(true); });
+}
+function cihaz() {
+  if (deneme) return 'deneme';
+  var c = localStorage.getItem('mesai-cihaz');
+  if (!c) {
+    c = Array.from(crypto.getRandomValues(new Uint8Array(16)), function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+    localStorage.setItem('mesai-cihaz', c);
+  }
+  return c;
+}
+function iste(veri) {
+  if (deneme) return Promise.resolve(denemeSunucusu(veri));
+  veri.k = k;
+  if (!/^https:\/\//.test(API_URL)) return Promise.reject(new Error('Sayfa kurulumu eksik: sunucu adresi yazılmamış.'));
+  var dur = new AbortController();
+  var zaman = setTimeout(function () { dur.abort(); }, 30000);
+  return fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(veri), signal: dur.signal })
+    .catch(function () { throw new Error('Bağlantı kurulamadı veya yanıt gecikti.'); })
+    .then(function (r) {
+      if (!r.ok) throw new Error('Sunucu hatası (' + r.status + ').');
+      return r.json().catch(function () { throw new Error('Sunucu beklenmeyen bir yanıt verdi. Yöneticiye haber verin.'); });
+    })
+    .finally(function () { clearTimeout(zaman); })
+    .then(function (s) {
+      if (!s.ok && /^Karekod geçersiz/.test(s.mesaj)) { try { sessionStorage.removeItem('mesai-k'); } catch (e) {} }
+      if (s.bekle_sn) kilitle(s.bekle_sn);
+      return s;
+    });
+}
+var kilitSonu = 0, kilitSayaci;
+function kilitle(sn) {
+  kilitSonu = Date.now() + sn * 1000;
+  clearInterval(kilitSayaci);
+  kilitSayaci = setInterval(function () {
+    var kalan = Math.ceil((kilitSonu - Date.now()) / 1000);
+    if (kalan <= 0) { clearInterval(kilitSayaci); dugmeler(true); return yaz('Tekrar deneyebilirsiniz.'); }
+    yaz('Çok fazla yanlış deneme. Kalan süre: ' + Math.floor(kalan / 60) + ':' + String(kalan % 60).padStart(2, '0'));
+  }, 1000);
+}
+function gonder(islem) {
+  if (!/^\d{6}$/.test($('pin').value)) return yaz('6 haneli PIN girin.');
+  var mola = 0;
+  if (islem === 'cikis') {
+    var m = $('mola');
+    mola = Number(m.value || 0);
+    if (m.validity.badInput || !Number.isInteger(mola) || mola < 0 || mola > 240) return yaz('Mola 0 ile 240 dakika arasında tam sayı olmalı.');
+  }
+  if (!deneme && !navigator.geolocation) return yaz('Bu tarayıcı konum vermiyor.');
+  dugmeler(false);
+  yaz('Konum alınıyor…');
+  var konumAl = deneme
+    ? function (tamam) { tamam({ coords: { latitude: 0, longitude: 0, accuracy: 1 } }); }
+    : navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);
+  konumAl(function (p) {
+    var sapma = Math.round(p.coords.accuracy);
+    if (sapma > 150) {
+      dugmeler(true);
+      return yaz('Konum net değil (yaklaşık ' + sapma + ' m sapma). Konum servisinde "Kesin Konum" açık olsun, pencereye yaklaşıp tekrar deneyin.');
+    }
+    var id = $('kim').value, c;
+    try { c = cihaz(); } catch (e) { dugmeler(true); return yaz('Gizli sekmeyi kapatıp karekodu yeniden okutun.'); }
+    var veri = { islem: islem, id: id, pin: $('pin').value, cihaz: c, not: $('not').value,
+      enlem: p.coords.latitude, boylam: p.coords.longitude, dogruluk: p.coords.accuracy };
+    if (islem === 'cikis') veri.mola = mola;
+    iste(veri)
+      .then(function (s) {
+        yaz(s.mesaj);
+        if (s.bugun) goster(s.bugun);
+        if (s.ok) { $('pin').value = ''; $('not').value = ''; $('mola').value = 0; sakla('mesai-kim', id); }
+      })
+      .catch(function (e) { yaz(e.message + ' Kaydın alınıp alınmadığını görmek için aynı düğmeye tekrar basın; çift kayıt oluşmaz.'); })
+      .finally(function () { dugmeler(true); });
+  }, function () {
+    dugmeler(true);
+    yaz('Konum izni gerekli. Tarayıcı ayarlarından izin verip tekrar deneyin.');
+  }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+}
+
+function bugun() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date());
+}
+$('ilk').min = $('son').min = bugun();
+$('ilk').onchange = function () { $('son').min = $('ilk').value || bugun(); };
+
+function izin(islem) {
+  if (!/^\d{6}$/.test($('pin').value)) return yaz('6 haneli PIN girin.');
+  var ilk = $('ilk').value, son = $('son').value;
+  if (islem === 'izin') {
+    if (!ilk || !son) return yaz('İlk ve son günü seçin.');
+    if (son < ilk) return yaz('Son gün ilk günden önce olamaz.');
+    if (ilk < bugun()) return yaz('Geçmiş tarih için yöneticiye başvurun.');
+  }
+  var c;
+  if (islem === 'izin' && !$('tur').value) return yaz('İzin türünü seçin.');
+  try { c = cihaz(); } catch (e) { return yaz('Gizli sekmeyi kapatıp karekodu yeniden okutun.'); }
+  dugmeler(false);
+  $('izinler').textContent = '';
+  iste({ islem: islem, id: $('kim').value, pin: $('pin').value, cihaz: c,
+    tur: $('tur').value, ilk: ilk, son: son, not: $('not').value })
+    .then(function (s) {
+      yaz(s.izinler && !s.izinler.length ? 'Henüz talebiniz yok.' : s.mesaj);
+      (s.izinler || []).forEach(function (z) {
+        var li = document.createElement('li');
+        var ad = { bekliyor: 'Bekliyor', onaylandi: 'Onaylandı', reddedildi: 'Reddedildi' };
+        var tarih = function (d) { return d.split('-').reverse().join('.'); };
+        li.textContent = (z.tur || 'İzin') + ' · ' + tarih(z.ilk) + ' - ' + tarih(z.son) + ' · ' + (ad[z.durum] || z.durum);
+        if (ad[z.durum]) li.className = z.durum;
+        $('izinler').append(li);
+      });
+    })
+    .catch(function (e) { yaz(e.message); })
+    .finally(function () { dugmeler(true); });
+}
+$('talep').onclick = function () { izin('izin'); };
+$('durum').onclick = function () { izin('izinlerim'); };
+
+$('giris').onclick = function () { gonder('giris'); };
+$('cikis').onclick = function () { gonder('cikis'); };
+
+$('deneme').hidden = !deneme;
+if (!k && !deneme) {
+  $('form').hidden = $('izinbolumu').hidden = true;
+  yaz('Lütfen telefonunuzun kamerasıyla salondaki karekodu okutun.');
+}
+else iste({ islem: 'liste' }).then(function (s) {
+  if (!s.ok) return yaz(s.mesaj);
+  salonAdi = s.salon || '';
+  kisiler = s.personel;
+  s.personel.forEach(function (p) { $('kim').add(new Option(p.ad, p.id)); });
+  try {
+    var son = localStorage.getItem('mesai-kim');
+    if (s.personel.some(function (p) { return p.id === son; })) $('kim').value = son;
+  } catch (e) {}
+  baslik();
+  dugmeler(true);
+  yaz('');
+}).catch(function (e) { yaz(e.message); });
+$('kim').onchange = function () {
+  kilitSonu = 0; clearInterval(kilitSayaci); $('izinler').textContent = ''; baslik(); yaz(''); durumSor();
+};
+$('pin').oninput = durumSor;
+</script>
+</body>
+</html>
