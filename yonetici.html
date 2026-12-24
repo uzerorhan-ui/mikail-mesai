@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Salon yönetici</title>
+<style>
+body{font:16px/1.45 system-ui,sans-serif;margin:0;padding:16px;background:#f2f4f3;color:#17211e}
+main,#panel{max-width:460px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+[hidden]{display:none!important}
+input,select,button{font:inherit;padding:11px;border:1px solid #c9d2ce;border-radius:10px;background:#fff;color:inherit;box-sizing:border-box;min-width:0}
+input,select{width:100%}
+button{font-weight:700;background:#14665a;color:#fff;border-color:#14665a}
+button.iki{background:#fff;color:#14665a}
+button:disabled{opacity:.5}
+section,form{background:#fff;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px}
+h1,h2{margin:0;font-size:1.15rem}
+.kisi{border-top:1px solid #dde3e0;padding-top:10px;display:flex;flex-direction:column;gap:6px}
+.sira{display:flex;flex-wrap:wrap;gap:8px}
+.sira button{padding:7px 12px}
+#msg{position:sticky;top:0;font-weight:700;background:#f7e9c8;padding:12px;border-radius:10px;margin:0}
+#msg:empty{display:none}
+</style>
+</head>
+<body>
+<main>
+  <h1>Yönetici</h1>
+  <p id="msg" role="status"></p>
+  <form id="giris">
+    <label>Yönetici şifresi <input id="sifre" type="password" inputmode="numeric" autocomplete="current-password" required></label>
+    <button>Giriş</button>
+  </form>
+  <div id="panel" hidden>
+    <div class="sira"><button id="yenile">Yenile</button><button id="kapat" class="iki">Kilitle</button></div>
+    <section><h2 id="bugunbaslik">Bugün</h2><div id="bugun"></div></section>
+    <section><h2>Bekleyen izin talepleri</h2><div id="talepler"></div></section>
+    <section><h2>Personel</h2><div id="personel"></div></section>
+    <form id="ekle"><h2>Personel ekle</h2>
+      <label>Ad <input id="ad" required maxlength="60"></label>
+      <label>Haftalık izin günü <select id="gun"><option>Pazartesi</option><option>Salı</option><option>Çarşamba</option><option>Perşembe</option><option>Cuma</option><option>Cumartesi</option><option>Pazar</option></select></label>
+      <label>Şube <select id="sube"></select></label>
+      <label>Vardiya (değişkense boş) <input id="vardiya" placeholder="09:00-19:00"></label>
+      <button>Ekle</button>
+    </form>
+    <section><h2>Aylık rapor</h2><input id="ay" type="month"><button id="raporal">Raporu göster</button><div id="rapor"></div></section>
+  </div>
+</main>
+<script>
+var API_URL = 'https://script.google.com/macros/s/AKfycbwG3c-pTf7L0abM4SBfDxQGQ4HSHdDCDU2pihza5xsLmiNeKnUoyxV3HNXX3SkgcdHfQA/exec';
+var $ = function (id) { return document.getElementById(id); };
+var sifre = '', mesgul = false;
+function el(etiket, yazi, sinif) {
+  var e = document.createElement(etiket);
+  if (yazi) e.textContent = yazi;
+  if (sinif) e.className = sinif;
+  return e;
+}
+function dugme(yazi, is, sinif) {
+  var b = el('button', yazi, sinif);
+  b.type = 'button';
+  b.onclick = is;
+  return b;
+}
+function yaz(m) { $('msg').textContent = m; }
+function gonder(veri) {
+  if (mesgul) return Promise.resolve();
+  mesgul = true;
+  veri.sifre = sifre;
+  yaz('Bekleyin…');
+  return fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(veri) })
+    .then(function (r) { return r.json(); })
+    .then(function (s) {
+      yaz(s.mesaj);
+      if (s.ok && s.personel) ciz(s);
+      return s;
+    })
+    .catch(function () { yaz('Bağlantı sorunu. Yenile düğmesine basıp kontrol edin.'); })
+    .finally(function () { mesgul = false; });
+}
+function tarih(d) { return d.split('-').reverse().join('.'); }
+function ciz(s) {
+  $('giris').hidden = true;
+  $('panel').hidden = false;
+  $('bugunbaslik').textContent = 'Bugün, ' + tarih(s.tarih);
+  ['bugun', 'talepler', 'personel', 'sube'].forEach(function (i) { $(i).textContent = ''; });
+  s.subeler.forEach(function (x) { $('sube').add(new Option(x, x)); });
+  s.personel.forEach(function (p) {
+    if (p.aktif) {
+      var d = p.giris ? (p.cikis ? 'Çıktı: ' + p.giris + ' - ' + p.cikis : 'İçeride, giriş ' + p.giris) : p.izinli ? 'İzinli' : 'Henüz gelmedi';
+      $('bugun').append(el('div', p.ad + ': ' + d, 'kisi'));
+    }
+    var k = el('div', '', 'kisi'), sira = el('div', '', 'sira');
+    k.append(el('b', p.ad + (p.aktif ? '' : ' (pasif)')));
+    function is(islem, soru) {
+      return function () {
+        if (soru && !this.dataset.emin) { this.dataset.emin = '1'; this.textContent = soru; return; }
+        gonder({ islem: islem, id: p.id });
+      };
+    }
+    if (!p.aktif) sira.append(dugme('Aktif et', is('y_aktif'), 'iki'));
+    else {
+      if (p.telefon === 'bekliyor') sira.append(dugme('Telefonu onayla', is('y_onayla')));
+      if (p.telefon !== 'yok') sira.append(dugme('Telefonu sıfırla', is('y_sifirla', 'Emin misiniz?'), 'iki'));
+      sira.append(dugme('Yeni PIN', is('y_pin', 'PIN değişsin mi?'), 'iki'));
+      sira.append(dugme('Pasife al', is('y_pasif', 'Emin misiniz?'), 'iki'));
+    }
+    k.append(sira);
+    $('personel').append(k);
+  });
+  s.talepler.forEach(function (z) {
+    var k = el('div', '', 'kisi'), sira = el('div', '', 'sira');
+    k.append(el('b', z.ad), el('div', z.tur + ' · ' + tarih(z.ilk) + ' - ' + tarih(z.son) + (z.not ? ' · ' + z.not : '')));
+    function karar(durum) {
+      return function () { gonder({ islem: 'y_izin', satir: z.satir, id: z.id, ilk: z.ilk, durum: durum }); };
+    }
+    sira.append(dugme('Onayla', karar('onaylandi')), dugme('Reddet', karar('reddedildi'), 'iki'));
+    k.append(sira);
+    $('talepler').append(k);
+  });
+  if (!s.talepler.length) $('talepler').textContent = 'Bekleyen talep yok.';
+}
+$('giris').onsubmit = function (e) {
+  e.preventDefault();
+  sifre = $('sifre').value.trim();
+  gonder({ islem: 'y_ozet' });
+};
+$('yenile').onclick = function () { gonder({ islem: 'y_ozet' }); };
+$('kapat').onclick = function () { location.reload(); };
+$('ekle').onsubmit = function (e) {
+  e.preventDefault();
+  gonder({ islem: 'y_ekle', ad: $('ad').value, gun: $('gun').value, sube: $('sube').value, vardiya: $('vardiya').value })
+    .then(function (s) { if (s && s.ok) { $('ad').value = ''; $('vardiya').value = ''; } });
+};
+$('ay').value = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date()).slice(0, 7);
+$('raporal').onclick = function () {
+  gonder({ islem: 'y_rapor', ay: $('ay').value }).then(function (s) {
+    if (!s || !s.rapor) return;
+    $('rapor').textContent = '';
+    var baslik = s.rapor[0];
+    s.rapor.slice(1).forEach(function (r) {
+      var k = el('div', '', 'kisi');
+      k.append(el('b', String(r[0])));
+      for (var i = 2; i < r.length; i++) k.append(el('div', baslik[i] + ': ' + r[i]));
+      $('rapor').append(k);
+    });
+  });
+};
+</script>
+</body>
+</html>
