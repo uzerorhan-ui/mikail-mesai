@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Mikail Hair Salon · Yönetici Paneli</title>
+  <style>
+    :root {
+      --bg: #f4f6f5;
+      --card: #ffffff;
+      --ink: #17211d;
+      --muted: #607069;
+      --accent: #0f6a58;
+      --accent-2: #0a4d40;
+      --danger: #b42318;
+      --warn: #b54708;
+      --line: #dbe3df;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      padding: 16px 16px 40px;
+    }
+    .wrap { max-width: 520px; margin: 0 auto; }
+    h1 { font-size: 22px; margin: 4px 0 2px; }
+    .sub { font-size: 13px; color: var(--muted); margin-bottom: 16px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 12px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.03);
+    }
+    label { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 6px; }
+    input, select, button {
+      width: 100%;
+      font-size: 16px;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--ink);
+    }
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: 0;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 10px;
+    }
+    button:active { background: var(--accent-2); }
+    button.ghost {
+      background: #eef3f1;
+      color: var(--ink);
+      border: 1px solid var(--line);
+    }
+    button.danger { background: var(--danger); }
+    button.sm {
+      padding: 8px 12px;
+      font-size: 14px;
+      margin-top: 0;
+      width: auto;
+    }
+    .menu-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+    .menu-btn {
+      text-align: left;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--card);
+      color: var(--ink);
+      border: 1px solid var(--line);
+      margin: 0;
+      padding: 14px 16px;
+    }
+    .menu-btn span { color: var(--muted); font-weight: 400; font-size: 14px; }
+    .row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .row:last-child { border-bottom: 0; }
+    .meta { font-size: 13px; color: var(--muted); margin-top: 2px; }
+    .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .badge {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: #e6f4f0;
+      color: var(--accent-2);
+    }
+    .badge.off { background: #fdecec; color: var(--danger); }
+    .badge.warn { background: #fef3c7; color: var(--warn); }
+    .msg {
+      font-size: 14px;
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #eef3f1;
+    }
+    .msg.err { background: #fdecec; color: var(--danger); }
+    .hide { display: none; }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 8px 4px; border-bottom: 1px solid var(--line); }
+    th { color: var(--muted); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Yönetici Paneli</h1>
+    <div class="sub">Mikail Hair Salon · Mesai Takip</div>
+
+    <!-- GİRİŞ -->
+    <div id="loginView" class="card">
+      <label for="adminPin">Yönetici PIN</label>
+      <input id="adminPin" type="password" inputmode="numeric" placeholder="Yönetici PIN kodunuz" autocomplete="off">
+      <button id="loginBtn">Giriş yap</button>
+      <div id="loginMsg" class="msg hide"></div>
+    </div>
+
+    <!-- ANA MENÜ -->
+    <div id="panelView" class="hide">
+      <div class="topbar">
+        <span class="badge">Yönetici oturumu açık</span>
+        <button id="logoutBtn" class="ghost sm">Çıkış</button>
+      </div>
+
+      <div id="menuGrid" class="menu-grid">
+        <button class="menu-btn" data-sec="iceride">Bugün kim içeride <span>›</span></button>
+        <button class="menu-btn" data-sec="izin">İzin onayla veya reddet <span>›</span></button>
+        <button class="menu-btn" data-sec="telefon">Telefon onayla <span>›</span></button>
+        <button class="menu-btn" data-sec="personel">Personel ekle, pasife al, PIN yenile <span>›</span></button>
+        <button class="menu-btn" data-sec="rapor">Aylık rapor <span>›</span></button>
+      </div>
+
+      <div id="contentArea" class="hide">
+        <button id="backBtn" class="ghost sm" style="margin-bottom:10px;">← Menüye dön</button>
+        <div id="secBody" class="card"></div>
+      </div>
+
+      <div id="statusMsg" class="msg hide"></div>
+    </div>
+  </div>
+
+<script>
+  // index.html içindeki Apps Script /exec adresinin aynısını buraya yazın:
+  const API_URL = 'BURAYA_APPS_SCRIPT_EXEC_ADRESINI_YAPISTIRIN';
+
+  let PIN = '';
+  const $ = (id) => document.getElementById(id);
+
+  function gosterMsg(id, metin, hata) {
+    const el = $(id);
+    if (!metin) { el.classList.add('hide'); return; }
+    el.textContent = metin;
+    el.className = 'msg' + (hata ? ' err' : '');
+  }
+
+  async function api(islem, veri = {}) {
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(Object.assign({ islem, admin_pin: PIN }, veri))
+    });
+    return await res.json();
+  }
+
+  $('loginBtn').onclick = async () => {
+    const p = $('adminPin').value.trim();
+    if (!p) return gosterMsg('loginMsg', 'Lütfen yönetici PIN girin.', true);
+    PIN = p;
+    gosterMsg('loginMsg', 'Kontrol ediliyor...');
+    try {
+      const s = await api('admin_giris');
+      if (!s.ok) return gosterMsg('loginMsg', s.mesaj || 'PIN hatalı.', true);
+      sessionStorage.setItem('mikail_admin_pin', PIN);
+      gosterMsg('loginMsg', '');
+      $('loginView').classList.add('hide');
+      $('panelView').classList.remove('hide');
+    } catch (e) {
+      gosterMsg('loginMsg', 'Bağlantı hatası: ' + e.message, true);
+    }
+  };
+
+  $('logoutBtn').onclick = () => {
+    PIN = '';
+    sessionStorage.removeItem('mikail_admin_pin');
+    $('adminPin').value = '';
+    $('panelView').classList.add('hide');
+    $('loginView').classList.remove('hide');
+    $('contentArea').classList.add('hide');
+    $('menuGrid').classList.remove('hide');
+  };
+
+  $('backBtn').onclick = () => {
+    $('contentArea').classList.add('hide');
+    $('menuGrid').classList.remove('hide');
+    gosterMsg('statusMsg', '');
+  };
+
+  document.querySelectorAll('.menu-btn').forEach(btn => {
+    btn.onclick = () => acSekme(btn.dataset.sec);
+  });
+
+  async function acSekme(sec) {
+    $('menuGrid').classList.add('hide');
+    $('contentArea').classList.remove('hide');
+    $('secBody').innerHTML = '<div class="meta">Yükleniyor...</div>';
+    gosterMsg('statusMsg', '');
+
+    try {
+      if (sec === 'iceride') return await yukleIceride();
+      if (sec === 'izin') return await yukleIzinler();
+      if (sec === 'telefon') return await yukleTelefonlar();
+      if (sec === 'personel') return await yuklePersonel();
+      if (sec === 'rapor') return await yukleRapor();
+    } catch (e) {
+      $('secBody').innerHTML = '<div class="msg err">Hata: ' + e.message + '</div>';
+    }
+  }
+
+  async function yukleIceride() {
+    const s = await api('admin_bugun');
+    if (!s.ok) return gosterMsg('statusMsg', s.mesaj, true);
+    const liste = s.liste || [];
+    if (!liste.length) {
+      $('secBody').innerHTML = '<h3>Bugün kim içeride</h3><div class="meta">Şu an içeride kayıtlı personel yok.</div>';
+      return;
+    }
+    $('secBody').innerHTML = '<h3>Bugün kim içeride (' + liste.length + ')</h3>' +
+      liste.map(k => `
+        <div class="row">
+          <div>
+            <strong>${k.ad}</strong>
+            <div class="meta">${k.sube || 'Merkez'} · Giriş: ${k.giris}</div>
+          </div>
+          <span class="badge">İçeride</span>
+        </div>`).join('');
+  }
+
+  async function yukleIzinler() {
+    const s = await api('admin_izinler');
+    if (!s.ok) return gosterMsg('statusMsg', s.mesaj, true);
+    const liste = s.liste || [];
+    if (!liste.length) {
+      $('secBody').innerHTML = '<h3>İzin talepleri</h3><div class="meta">Bekleyen izin talebi yok.</div>';
+      return;
+    }
+    $('secBody').innerHTML = '<h3>Bekleyen izin talepleri</h3>' +
+      liste.map(i => `
+        <div class="row" style="flex-direction:column; align-items:flex-start;">
+          <div>
+            <strong>${i.ad}</strong> <span class="badge warn">${i.tur || 'İzin'}</span>
+            <div class="meta">${i.tarih} ${i.aciklama ? '· ' + i.aciklama : ''}</div>
+          </div>
+          <div class="actions">
+            <button class="sm" onclick="izinKarar('${i.id}','Onaylandı')">Onayla</button>
+            <button class="sm danger" onclick="izinKarar('${i.id}','Reddedildi')">Reddet</button>
+          </div>
+        </div>`).join('');
+  }
+
+  window.izinKarar = async (id, durum) => {
+    const s = await api('admin_izin_karar', { id, durum });
+    gosterMsg('statusMsg', s.mesaj || (durum + ' olarak işlendi.'), !s.ok);
+    if (s.ok) yukleIzinler();
+  };
+
+  async function yukleTelefonlar() {
+    const s = await api('admin_telefonlar');
+    if (!s.ok) return gosterMsg('statusMsg', s.mesaj, true);
+    const liste = s.liste || [];
+    if (!liste.length) {
+      $('secBody').innerHTML = '<h3>Telefon onayları</h3><div class="meta">Onay bekleyen yeni telefon yok.</div>';
+      return;
+    }
+    $('secBody').innerHTML = '<h3>Telefon onayları</h3>' +
+      liste.map(t => `
+        <div class="row">
+          <div>
+            <strong>${t.ad}</strong>
+            <div class="meta">Cihaz: ${t.cihaz || 'Yeni cihaz'}</div>
+          </div>
+          <button class="sm" onclick="telefonOnayla('${t.id}')">Onayla</button>
+        </div>`).join('');
+  }
+
+  window.telefonOnayla = async (id) => {
+    const s = await api('admin_telefon_onayla', { id });
+    gosterMsg('statusMsg', s.mesaj || 'Telefon onaylandı.', !s.ok);
+    if (s.ok) yukleTelefonlar();
+  };
+
+  async function yuklePersonel() {
+    const s = await api('admin_personel');
+    if (!s.ok) return gosterMsg('statusMsg', s.mesaj, true);
+    const liste = s.liste || [];
+    $('secBody').innerHTML = `
+      <h3>Personel ekle</h3>
+      <input id="yeniAd" placeholder="Ad Soyad">
+      <select id="yeniSube" style="margin-top:8px;">
+        <option value="Gold">Gold</option>
+        <option value="Damlataş">Damlataş</option>
+        <option value="Türkler">Türkler</option>
+      </select>
+      <button onclick="personelEkle()">Ekle & PIN üret</button>
+      <h3 style="margin-top:20px;">Mevcut personel</h3>
+      ${liste.map(p => `
+        <div class="row" style="flex-direction:column; align-items:flex-start;">
+          <div>
+            <strong>${p.ad}</strong>
+            <span class="badge ${p.aktif ? '' : 'off'}">${p.aktif ? 'Aktif' : 'Pasif'}</span>
+            <div class="meta">${p.sube || ''} ${p.pin ? '· PIN: ' + p.pin : ''}</div>
+          </div>
+          <div class="actions">
+            <button class="sm ghost" onclick="pinYenile('${p.id}')">PIN yenile</button>
+            <button class="sm ${p.aktif ? 'danger' : ''}" onclick="durumDegis('${p.id}', ${!p.aktif})">
+              ${p.aktif ? 'Pasife al' : 'Aktif yap'}
+            </button>
+          </div>
+        </div>`).join('')}
+    `;
+  }
+
+  window.personelEkle = async () => {
+    const ad = $('yeniAd').value.trim();
+    const sube = $('yeniSube').value;
+    if (!ad) return gosterMsg('statusMsg', 'İsim yazın.', true);
+    const s = await api('admin_personel_ekle', { ad, sube });
+    gosterMsg('statusMsg', s.mesaj || ('Eklendi. PIN: ' + (s.pin || '')), !s.ok);
+    if (s.ok) yuklePersonel();
+  };
+
+  window.durumDegis = async (id, aktif) => {
+    const s = await api('admin_personel_durum', { id, aktif });
+    gosterMsg('statusMsg', s.mesaj || 'Güncellendi.', !s.ok);
+    if (s.ok) yuklePersonel();
+  };
+
+  window.pinYenile = async (id) => {
+    const s = await api('admin_pin_yenile', { id });
+    gosterMsg('statusMsg', s.mesaj || ('Yeni PIN: ' + (s.pin || '')), !s.ok);
+    if (s.ok) yuklePersonel();
+  };
+
+  async function yukleRapor() {
+    const buAy = new Date().toISOString().slice(0, 7);
+    const s = await api('admin_rapor', { ay: buAy });
+    if (!s.ok) return gosterMsg('statusMsg', s.mesaj, true);
+    const satirlar = s.liste || [];
+    $('secBody').innerHTML = `
+      <h3>Aylık rapor (${buAy})</h3>
+      ${satirlar.length ? `
+        <table>
+          <thead><tr><th>Personel</th><th>Gün</th><th>Geç (dk)</th><th>Erken (dk)</th></tr></thead>
+          <tbody>
+            ${satirlar.map(r => `
+              <tr>
+                <td>${r.ad}</td>
+                <td>${r.gun}</td>
+                <td>${r.gec_dk}</td>
+                <td>${r.erken_dk}</td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      ` : '<div class="meta">Bu ay için kayıt bulunamadı.</div>'}
+    `;
+  }
+
+  // Oturum hatırlama (sayfa yenilenirse)
+  const kayitliPin = sessionStorage.getItem('mikail_admin_pin');
+  if (kayitliPin) {
+    PIN = kayitliPin;
+    $('loginView').classList.add('hide');
+    $('panelView').classList.remove('hide');
+  }
+</script>
+</body>
+</html>
